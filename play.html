@@ -76,7 +76,7 @@ function buildTable(){
  const lineMat=new THREE.MeshBasicMaterial({color:0xdce5d7});
  let baulk=-L*.30;
  let baulkLine=new THREE.Mesh(new THREE.BoxGeometry(.004,.002,W-.19),lineMat);baulkLine.position.set(baulk,.713,0);g.add(baulkLine);
- let arc=new THREE.EllipseCurve(baulk,0,L*.105,L*.105,Math.PI/2,-Math.PI/2,false,0);
+ let arc=new THREE.EllipseCurve(0,0,L*.105,L*.105,Math.PI/2,-Math.PI/2,false,0);
  let arcPts=arc.getPoints(48).map(p=>new THREE.Vector3(baulk+p.x,.714,p.y));
  let dLine=new THREE.Line(new THREE.BufferGeometry().setFromPoints(arcPts),lineMat);g.add(dLine);
  // six pocket mouths with dark drop wells and rounded brass-toned lips
@@ -100,12 +100,9 @@ function buildTable(){
  }
  // short end rails with corner openings
  for(let xSign of [-1,1]){
-  const x=xSign*(L/2-railW/2),seg=W/2-cornerGap;
-  for(let zSign of [-1,1]){
-   const z=zSign*(cornerGap+seg/2);
-   box(g,railW,railH,seg,mats.wood,x,.745,z);
-   box(g,.022,railH*.36,seg-.018,rubber,xSign*(L/2-railW-.009),.735,z);
-  }
+  const x=xSign*(L/2-railW/2),seg=W-2*cornerGap;
+  box(g,railW,railH,seg,mats.wood,x,.745,0);
+  box(g,.022,railH*.36,seg-.018,rubber,xSign*(L/2-railW-.009),.735,0);
  }
  // small polished spot markers
  for(const [x,z] of [[baulk,0],[baulk,-W*.19],[baulk,W*.19],[0,0],[L*.25,0],[L*.375,0]]){
