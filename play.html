@@ -18,6 +18,27 @@ button{border:0;border-radius:12px;padding:11px 9px;font-weight:800;font-size:13
 <div class="controls"><div class="control"><label>ปรับมุมเล็ง <b id="angleText">0°</b></label><input id="aim" type="range" min="0" max="359" value="0"></div><div class="control"><label>แรงแทง <b id="powerText">55%</b></label><input id="power" type="range" min="10" max="100" value="55"></div><button id="shoot" disabled>กดค้างเพื่อชาร์จ • ปล่อยเพื่อแทง</button></div>
 <div id="chargeTrack"><div id="chargeFill"></div></div><div id="actions"><button id="start" type="button">เปิดกล้อง AR</button><button id="rack" class="secondary" disabled>ตั้งลูกใหม่</button><button id="reset" class="secondary" disabled>วางใหม่</button><button id="size" class="secondary">ขนาด: เล็ก</button></div>
 </div></div></div><div id="unsupported"><h2>อุปกรณ์หรือเบราว์เซอร์นี้ยังไม่พร้อมใช้ WebAR</h2><p>ใช้ Google Chrome บน Android เปิดสิทธิ์กล้อง และตรวจสอบ Google Play Services for AR (ARCore)</p></div>
+<script>
+(function(){
+  const status = document.getElementById('status');
+  const start = document.getElementById('start');
+  let moduleReady = false;
+  window.addEventListener('error', function(e){
+    if(status) status.textContent = 'JavaScript error: ' + (e.message || 'โหลดสคริปต์ไม่สำเร็จ');
+  });
+  window.addEventListener('unhandledrejection', function(e){
+    if(status) status.textContent = 'ระบบ AR error: ' + (e.reason && (e.reason.message || e.reason) || 'unknown');
+  });
+  if(start) start.addEventListener('click', function(){
+    if(!moduleReady) status.textContent = 'ปุ่มรับสัมผัสแล้ว แต่ระบบเกมยังโหลดไม่เสร็จ — ตรวจสอบการโหลด Three.js';
+  }, true);
+  window.__snookerModuleReady = function(){ moduleReady = true; };
+  setTimeout(function(){
+    if(!moduleReady && status && status.textContent.indexOf('JavaScript error:') !== 0)
+      status.textContent = 'โหลดระบบเกมไม่สำเร็จ: ตรวจสอบอินเทอร์เน็ตหรือเปิดด้วย Chrome';
+  }, 5000);
+})();
+</script>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const $=s=>document.querySelector(s);let renderer,scene,camera,reticle,session,hitSource,tableRoot=null,small=true,table,balls=[],cueBall,cueStick,aimLine,targetMarker,angle=0,basePower=.55,charging=false,chargeAt=0,chargeAmount=0,score=0,turn=1,reds=15,raycaster=new THREE.Raycaster(),aimPlane=new THREE.Plane(),aimNormal=new THREE.Vector3(),aimPoint=new THREE.Vector3(),aimDragging=false;
@@ -59,4 +80,5 @@ function aimFromScreen(x,y){if(!renderer||!tableRoot||!cueBall)return;const rect
 let btn=$('#shoot');btn.addEventListener('pointerdown',e=>{if(btn.disabled)return;e.preventDefault();charging=true;chargeAt=performance.now();chargeAmount=0;btn.setPointerCapture(e.pointerId);btn.textContent='กำลังชาร์จ… ปล่อยเพื่อแทง';updateCue()});function release(){if(!charging)return;charging=false;let held=chargeAmount;chargeAmount=0;$('#chargeFill').style.width='0';btn.textContent='กดค้างเพื่อชาร์จ • ปล่อยเพื่อแทง';updateCue();shoot(Math.min(1,basePower*.45+held*.55))}btn.addEventListener('pointerup',release);btn.addEventListener('pointercancel',release);
 rendererAimSetup();addEventListener('click',e=>{if(session&&reticle?.visible&&!tableRoot&&!e.target.closest('button')&&!e.target.closest('header')&&!e.target.closest('#panel'))place(reticle.matrix.clone())});function rendererAimSetup(){if(!renderer||renderer.domElement.dataset.aimReady)return;const el=renderer.domElement;el.dataset.aimReady='1';el.addEventListener('pointerdown',e=>{if(!tableRoot||e.target.closest('#hud'))return;aimDragging=true;aimFromScreen(e.clientX,e.clientY)});el.addEventListener('pointermove',e=>{if(aimDragging)aimFromScreen(e.clientX,e.clientY)});const stop=()=>aimDragging=false;el.addEventListener('pointerup',stop);el.addEventListener('pointercancel',stop)}
 addEventListener('resize',()=>{if(renderer)renderer.setSize(innerWidth,innerHeight)});
+window.__snookerModuleReady && window.__snookerModuleReady();
 </script></body></html>
