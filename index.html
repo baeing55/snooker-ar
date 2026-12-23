@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#071b17">
+<title>Snooker AR</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#071b17;color:#fff}
+canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding:env(safe-area-inset-top) 14px env(safe-area-inset-bottom)}
+header{padding:12px 14px;border:1px solid #ffffff22;border-radius:18px;background:#071b17cc;backdrop-filter:blur(12px);max-width:560px;margin:8px auto 0;width:100%;pointer-events:auto}
+h1{font-size:19px;margin:0 0 3px;letter-spacing:.2px}
+#status{font-size:13px;color:#c6ded5;line-height:1.45}
+#controls{display:flex;gap:9px;justify-content:center;flex-wrap:wrap;padding:12px 0 16px;pointer-events:auto}
+button{border:0;border-radius:14px;padding:12px 17px;font-weight:700;font-size:14px;background:#d7f36a;color:#102017;box-shadow:0 5px 18px #0005}
+button.secondary{background:#183b31;color:#f3fff8;border:1px solid #ffffff30}
+button:disabled{opacity:.45}
+#hint{max-width:560px;margin:0 auto 4px;text-align:center;background:#071b17cc;border:1px solid #ffffff22;border-radius:14px;padding:10px 13px;color:#e0eee8;font-size:12px;line-height:1.45;backdrop-filter:blur(10px)}
+#unsupported{display:none;position:fixed;inset:0;background:#071b17;z-index:5;padding:28px;overflow:auto}
+#unsupported h2{margin-top:15vh}
+a{color:#d7f36a}
+</style>
+</head>
+<body>
+<div id="hud">
+  <header>
+    <h1>🎱 Snooker AR</h1>
+    <div id="status">พร้อมเริ่ม — กด “เปิดกล้อง AR” แล้วค่อย ๆ กวาดกล้องหาพื้นหรือโต๊ะ</div>
+  </header>
+  <div>
+    <div id="hint">เมื่อเห็นวงแหวนสีเขียวบนพื้น ให้แตะหน้าจอเพื่อวางโต๊ะสนุ๊กเกอร์</div>
+    <div id="controls">
+      <button id="start">เปิดกล้อง AR</button>
+      <button id="reset" class="secondary" disabled>วางโต๊ะใหม่</button>
+      <button id="size" class="secondary">ขนาด: กะทัดรัด</button>
+    </div>
+  </div>
+</div>
+<div id="unsupported">
+  <h2>อุปกรณ์หรือเบราว์เซอร์นี้ยังไม่พร้อมใช้ WebAR</h2>
+  <p>เปิดหน้านี้ด้วย Google Chrome บน Android และอนุญาตใช้กล้อง ตรวจสอบว่าอุปกรณ์รองรับ Google Play Services for AR (ARCore) และเปิดผ่าน HTTPS</p>
+  <p>ถ้ายังใช้ไม่ได้ ส่งภาพหน้าจอนี้มาให้ผู้พัฒนาได้เลย</p>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const statusEl=document.querySelector('#status');
+const hintEl=document.querySelector('#hint');
+const startBtn=document.querySelector('#start');
+const resetBtn=document.querySelector('#reset');
+const sizeBtn=document.querySelector('#size');
+const unsupported=document.querySelector('#unsupported');
+
+let renderer,scene,camera,reticle,hitTestSource=null,hitTestRequested=false;
+let placedTable=null,compact=true,session=null;
+
+function status(message){statusEl.textContent=message}
+function makeRenderer(){
+  scene=new THREE.Scene();
+  camera=new THREE.PerspectiveCamera();
+  renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.setSize(innerWidth,innerHeight);
+  renderer.xr.enabled=true;
+  renderer.xr.setReferenceSpaceType('local');
+  document.body.appendChild(renderer.domElement);
+  scene.add(new THREE.HemisphereLight(0xffffff,0x385044,2));
+  const key=new THREE.DirectionalLight(0xffffff,2.2);key.position.set(1,3,2);scene.add(key);
+  reticle=new THREE.Group();
+  const ring=new THREE.Mesh(new THREE.RingGeometry(.09,.115,48),new THREE.MeshBasicMaterial({color:0x9dff69,side:THREE.DoubleSide}));
+  ring.rotation.x=-Math.PI/2;reticle.add(ring);
+  const dot=new THREE.Mesh(new THREE.CircleGeometry(.018,24),new THREE.MeshBasicMaterial({color:0x9dff69,side:THREE.DoubleSide}));
+  dot.rotation.x=-Math.PI/2;dot.position.y=.001;reticle.add(dot);
+  reticle.matrixAutoUpdate=false;reticle.visible=false;scene.add(reticle);
+  renderer.setAnimationLoop(render);
+}
+function makeTable(){
+  const group=new THREE.Group();
+  const L=compact?1.65:3.57,W=compact?.82:1.78;
+  const topY=.72, railH=.075, railW=.075;
+  const wood=new THREE.MeshStandardMaterial({color:0x57331d,roughness:.48});
+  const darkWood=new THREE.MeshStandardMaterial({color:0x2a1a12,roughness:.65});
+  const felt=new THREE.MeshStandardMaterial({color:0x087044,roughness:.95});
+  const black=new THREE.MeshStandardMaterial({color:0x080d0b,roughness:.9});
+  const gold=new THREE.MeshStandardMaterial({color:0xc9a65b,metalness:.45,roughness:.35});
+  function box(w,h,d,mat,x,y,z){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);group.add(m);return m}
+  // legs and frame
+  for(const x of [-L*.43,L*.43])for(const z of [-W*.37,W*.37]){
+    box(.10,topY-.04,.10,darkWood,x,topY/2,z);
+    box(.15,.045,.15,wood,x,.025,z);
+  }
+  box(L,.13,W,wood,0,topY-.095,0);
+  box(L-.17,.018,W-.17,felt,0,topY-.018,0);
+  // Rails, separated at side pockets
+  const sideGap=.12;
+  box((L-.22)/2,railH,railW,wood,-(L/4+sideGap/4),topY+.025,-W/2+railW/2);
+  box((L-.22)/2,railH,railW,wood,(L/4+sideGap/4),topY+.025,-W/2+railW/2);
+  box((L-.22)/2,railH,railW,wood,-(L/4+sideGap/4),topY+.025,W/2-railW/2);
+  box((L-.22)/2,railH,railW,wood,(L/4+sideGap/4),topY+.025,W/2-railW/2);
+  for(const z of [-W/2+railW/2,W/2-railW/2]){
+    box(railW,railH,W*.42,wood,-L/2+railW/2,topY+.025,z);
+    box(railW,railH,W*.42,wood,L/2-railW/2,topY+.025,z);
+  }
+  // Pocket openings and liners
+  const pocketR=compact?.052:.075;
+  for(const x of [-L/2+.035,0,L/2-.035])for(const z of [-W/2+.035,W/2-.035]){
+    const p=new THREE.Mesh(new THREE.CylinderGeometry(pocketR,pocketR*.82,.012,32),black);
+    p.rotation.x=0;p.position.set(x,topY-.005,z);group.add(p);
+    const rim=new THREE.Mesh(new THREE.TorusGeometry(pocketR*.94,.009,8,32),gold);
+    rim.rotation.x=Math.PI/2;rim.position.set(x,topY+.005,z);group.add(rim);
+  }
+  // baulk line and D
+  const lineMat=new THREE.MeshBasicMaterial({color:0xe8e6c9});
+  const line=new THREE.Mesh(new THREE.BoxGeometry(.008,.002,W-.18),lineMat);line.position.set(-L*.32,topY-.007,0);group.add(line);
+  const dArc=new THREE.Mesh(new THREE.TorusGeometry(W*.19,.004,6,48,Math.PI),lineMat);
+  dArc.rotation.x=Math.PI/2;dArc.rotation.z=Math.PI/2;dArc.position.set(-L*.32,topY-.006,0);group.add(dArc);
+  // Snooker balls
+  const ballR=compact?.027:.036;
+  const colors=[0xffffff,0xf0d52e,0x268b42,0x8b42a8,0xd92c35,0x254cc7,0x171717];
+  const ballMats=colors.map(c=>new THREE.MeshStandardMaterial({color:c,roughness:.22,metalness:.05}));
+  function ball(x,z,colorIndex){const b=new THREE.Mesh(new THREE.SphereGeometry(ballR,24,18),ballMats[colorIndex]);b.position.set(x,topY+ballR,z);group.add(b)}
+  // cue ball and colored balls
+  ball(L*.28,0,0);ball(-L*.32,0,1);ball(-L*.32,-W*.19,2);ball(-L*.32,W*.19,3);
+  ball(-L*.05,0,4);ball(L*.32,0,5);ball(0,0,6);
+  // 15 reds in a compact triangle
+  const redMat=new THREE.MeshStandardMaterial({color:0xc91f2b,roughness:.25});
+  const startX=L*.12,spacing=ballR*2.12;
+  for(let row=0;row<5;row++)for(let col=0;col<=row;col++){
+    const b=new THREE.Mesh(new THREE.SphereGeometry(ballR,20,16),redMat);
+    b.position.set(startX+row*spacing,topY+ballR,(col-row/2)*spacing);group.add(b);
+  }
+  // subtle table markings
+  const spotMat=new THREE.MeshBasicMaterial({color:0xe8e6c9});
+  for(const x of [-L*.32,0,L*.32]){const s=new THREE.Mesh(new THREE.CircleGeometry(.009,16),spotMat);s.rotation.x=-Math.PI/2;s.position.set(x,topY-.006,0);group.add(s)}
+  return group;
+}
+async function startAR(){
+  if(!navigator.xr){unsupported.style.display='block';return}
+  const supported=await navigator.xr.isSessionSupported('immersive-ar').catch(()=>false);
+  if(!supported){unsupported.style.display='block';return}
+  try{
+    session=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['hit-test'],optionalFeatures:['local-floor','dom-overlay'],domOverlay:{root:document.querySelector('#hud')}});
+    if(!renderer)makeRenderer();
+    await renderer.xr.setSession(session);
+    const refSpace=await session.requestReferenceSpace('viewer');
+    hitTestSource=await session.requestHitTestSource({space:refSpace});
+    hitTestRequested=true;
+    session.addEventListener('end',()=>{session=null;hitTestSource=null;hitTestRequested=false;startBtn.disabled=false;status('ปิดโหมด AR แล้ว');});
+    startBtn.disabled=true;resetBtn.disabled=false;
+    status('กำลังค้นหาพื้นผิว… ค่อย ๆ กวาดกล้องไปบนพื้นหรือโต๊ะ');
+    hintEl.textContent='เล็งวงแหวนสีเขียวไปยังจุดที่ต้องการ แล้วแตะหน้าจอเพื่อวางโต๊ะ';
+  }catch(e){status('เปิด AR ไม่สำเร็จ: '+e.message);unsupported.style.display='block'}
+}
+function placeTable(matrix){
+  if(placedTable)scene.remove(placedTable);
+  placedTable=makeTable();
+  placedTable.position.setFromMatrixPosition(matrix);
+  const q=new THREE.Quaternion().setFromRotationMatrix(matrix);
+  placedTable.quaternion.copy(q);
+  scene.add(placedTable);
+  reticle.visible=false;
+  status('วางโต๊ะแล้ว 🎱 เดินดูรอบโต๊ะได้เลย');
+  hintEl.textContent='โต๊ะสนุ๊กเกอร์ AR ถูกวางบนพื้นผิวจริงแล้ว กด “วางโต๊ะใหม่” หากต้องการย้ายตำแหน่ง';
+}
+function render(_time,frame){
+  if(frame&&hitTestSource&&!placedTable){
+    const hits=frame.getHitTestResults(hitTestSource);
+    if(hits.length){const pose=hits[0].getPose(renderer.xr.getReferenceSpace());reticle.visible=true;reticle.matrix.fromArray(pose.transform.matrix)}
+    else reticle.visible=false;
+  }
+  renderer.render(scene,camera);
+}
+startBtn.addEventListener('click',startAR);
+resetBtn.addEventListener('click',()=>{if(placedTable){scene.remove(placedTable);placedTable=null}reticle.visible=false;status('หาโต๊ะหรือพื้นผิวใหม่ แล้วแตะเพื่อวางโต๊ะ');hintEl.textContent='กวาดกล้องช้า ๆ จนเห็นวงแหวนสีเขียว จากนั้นแตะหน้าจอ';});
+sizeBtn.addEventListener('click',()=>{compact=!compact;sizeBtn.textContent=compact?'ขนาด: กะทัดรัด':'ขนาด: เต็ม';if(placedTable){scene.remove(placedTable);placedTable=null;status('เปลี่ยนขนาดแล้ว กรุณาวางโต๊ะใหม่')}});
+addEventListener('resize',()=>{if(renderer){renderer.setSize(innerWidth,innerHeight)}});
+addEventListener('click',(event)=>{if(!session||!reticle.visible||event.target.closest('button')||event.target.closest('header'))return;placeTable(reticle.matrix.clone())});
+</script>
+</body>
+</html>
