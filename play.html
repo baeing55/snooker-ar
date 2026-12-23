@@ -55,20 +55,72 @@ const mats={wood:new THREE.MeshStandardMaterial({color:0x4b2b19,roughness:.34}),
 function say(t){$('#status').textContent=t}function box(g,w,h,d,m,x,y,z){let o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);g.add(o);return o}
 function addBall(g,x,z,k,r){let m=new THREE.Mesh(new THREE.SphereGeometry(r,22,16),mats[k]);m.position.set(x,.72+r,z);g.add(m);let b={mesh:m,x,z,startX:x,startZ:z,vx:0,vz:0,r,k,alive:true,val:({red:1,yellow:2,green:3,brown:4,blue:5,pink:6,black:7,white:0})[k]};balls.push(b);if(k==='white')cueBall=b;return b}
 function buildTable(){
- balls=[];cueBall=null;cueStick=null;let g=new THREE.Group(),L=small?1.65:3.57,W=small?.82:1.78,r=L*.00735;table={L,W,r,top:.72};
- for(let x of [-L*.43,L*.43])for(let z of [-W*.37,W*.37]){box(g,.1,.68,.1,mats.dark,x,.34,z);box(g,.15,.045,.15,mats.wood,x,.025,z)}
- box(g,L,.13,W,mats.wood,0,.625,0);box(g,L-.17,.018,W-.17,mats.felt,0,.702,0);
- let rail=.075;for(let z of [-W/2+rail/2,W/2-rail/2]){for(let x of [-L*.25,L*.25])box(g,(L-.22)/2,.075,rail,mats.wood,x,.745,z);box(g,rail,.075,W*.42,mats.wood,-L/2+rail/2,.745,z);box(g,rail,.075,W*.42,mats.wood,L/2-rail/2,.745,z)}
- let gold=new THREE.MeshStandardMaterial({color:0xc9a65b,metalness:.4});for(let x of [-L/2+.035,0,L/2-.035])for(let z of [-W/2+.035,W/2-.035]){let p=new THREE.Mesh(new THREE.CylinderGeometry(small?.052:.075,small?.05:.07,.012,28),mats.dark);p.position.set(x,.715,z);g.add(p);let rim=new THREE.Mesh(new THREE.TorusGeometry(small?.049:.07,.007,7,28),gold);rim.rotation.x=Math.PI/2;rim.position.set(x,.725,z);g.add(rim)}
- let whiteLine=new THREE.MeshBasicMaterial({color:0xe8e6c9});let line=new THREE.Mesh(new THREE.BoxGeometry(.006,.002,W-.17),whiteLine);line.position.set(-L*.32,.713,0);g.add(line);
- const baulk=-L*.30;
- // Cue ball in the D; colours on their standard spots.
+ balls=[];cueBall=null;cueStick=null;
+ let g=new THREE.Group(),L=small?1.65:3.57,W=small?.82:1.78,r=L*.00735;
+ table={L,W,r,top:.72};
+ const railW=small?.085:.115,railH=small?.105:.14,cornerGap=small?.105:.145,sideGap=small?.075:.105;
+ const rubber=new THREE.MeshStandardMaterial({color:0x123c2d,roughness:.86});
+ const brass=new THREE.MeshStandardMaterial({color:0xb88b45,metalness:.58,roughness:.3});
+ const pocketDark=new THREE.MeshStandardMaterial({color:0x080b09,roughness:.95});
+ const pocketLip=new THREE.MeshStandardMaterial({color:0x2b1a10,roughness:.72});
+ // legs and lower cabinet
+ for(let x of [-L*.42,L*.42])for(let z of [-W*.38,W*.38]){
+  box(g,.105,.61,.105,mats.dark,x,.31,z);
+  box(g,.16,.045,.16,mats.wood,x,.025,z);
+  box(g,.13,.035,.13,brass,x,.57,z);
+ }
+ box(g,L+.12,.13,W+.12,mats.wood,0,.625,0);
+ box(g,L+.035,.035,W+.035,mats.dark,0,.535,0);
+ // playing cloth and subtle baulk markings
+ box(g,L-.19,.018,W-.19,mats.felt,0,.702,0);
+ const lineMat=new THREE.MeshBasicMaterial({color:0xdce5d7});
+ let baulk=-L*.30;
+ let baulkLine=new THREE.Mesh(new THREE.BoxGeometry(.004,.002,W-.19),lineMat);baulkLine.position.set(baulk,.713,0);g.add(baulkLine);
+ let arc=new THREE.EllipseCurve(baulk,0,L*.105,L*.105,Math.PI/2,-Math.PI/2,false,0);
+ let arcPts=arc.getPoints(48).map(p=>new THREE.Vector3(baulk+p.x,.714,p.y));
+ let dLine=new THREE.Line(new THREE.BufferGeometry().setFromPoints(arcPts),lineMat);g.add(dLine);
+ // six pocket mouths with dark drop wells and rounded brass-toned lips
+ const pockets=[[-L/2,-W/2], [0,-W/2], [L/2,-W/2],[-L/2,W/2],[0,W/2],[L/2,W/2]];
+ for(let i=0;i<pockets.length;i++){
+  const [x,z]=pockets[i],corner=(i%3)!==1,pr=corner?(small?.052:.085):(small?.047:.078);
+  let well=new THREE.Mesh(new THREE.CylinderGeometry(pr*.9,pr*.68,.055,32),pocketDark);well.position.set(x,.665,z);g.add(well);
+  let mouth=new THREE.Mesh(new THREE.TorusGeometry(pr,.009,8,36),pocketLip);mouth.rotation.x=Math.PI/2;mouth.position.set(x,.716,z);g.add(mouth);
+  let inner=new THREE.Mesh(new THREE.CircleGeometry(pr*.76,32),pocketDark);inner.rotation.x=-Math.PI/2;inner.position.set(x,.716,z);g.add(inner);
+ }
+ // wood rails split around each pocket; green cushion strips face the cloth
+ const longSegments=[[-L/2+cornerGap,-sideGap],[sideGap,L/2-cornerGap]];
+ for(let zSign of [-1,1]){
+  const z=zSign*(W/2-railW/2);
+  for(const [a,b] of longSegments){
+   let len=b-a;if(len<=0)continue;
+   box(g,len,railH,railW,mats.wood,(a+b)/2,.745,z);
+   box(g,len-.018,railH*.36,.022,rubber,(a+b)/2,.735,zSign*(W/2-railW-.009));
+   box(g,len*.72,.006,.008,brass,(a+b)/2,.798,zSign*(W/2-railW*.48));
+  }
+ }
+ // short end rails with corner openings
+ for(let xSign of [-1,1]){
+  const x=xSign*(L/2-railW/2),seg=W/2-cornerGap;
+  for(let zSign of [-1,1]){
+   const z=zSign*(cornerGap+seg/2);
+   box(g,railW,railH,seg,mats.wood,x,.745,z);
+   box(g,.022,railH*.36,seg-.018,rubber,xSign*(L/2-railW-.009),.735,z);
+  }
+ }
+ // small polished spot markers
+ for(const [x,z] of [[baulk,0],[baulk,-W*.19],[baulk,W*.19],[0,0],[L*.25,0],[L*.375,0]]){
+  let spot=new THREE.Mesh(new THREE.CircleGeometry(r*.25,20),new THREE.MeshBasicMaterial({color:0xe5d8b7}));spot.rotation.x=-Math.PI/2;spot.position.set(x,.713,z);g.add(spot);
+ }
+ // standard snooker ball positions
  addBall(g,baulk-L*.045,0,'white',r);
  addBall(g,baulk,-W*.19,'yellow',r);addBall(g,baulk,W*.19,'green',r);addBall(g,baulk,0,'brown',r);
  addBall(g,0,0,'blue',r);addBall(g,L*.25,0,'pink',r);addBall(g,L*.375,0,'black',r);
- // Fifteen reds in a tight triangle between the pink and black spots.
- let s=r*2.08,apex=L*.285;for(let row=0;row<5;row++)for(let col=0;col<=row;col++)addBall(g,apex+row*s,(col-row/2)*s,'red',r);
- cueStick=new THREE.Mesh(new THREE.CylinderGeometry(.006,.014,.7,12),new THREE.MeshStandardMaterial({color:0xc89a5d}));g.add(cueStick);aimLine=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineDashedMaterial({color:0xf4fff0,dashSize:.045,gapSize:.025,transparent:true,opacity:.95}));g.add(aimLine);targetMarker=new THREE.Mesh(new THREE.RingGeometry(r*1.25,r*1.55,32),new THREE.MeshBasicMaterial({color:0xffe56b,side:THREE.DoubleSide}));targetMarker.rotation.x=-Math.PI/2;targetMarker.position.y=table.top+.008;targetMarker.visible=false;g.add(targetMarker);updateCue();return g;
+ let s=r*2.08,apex=L*.285;
+ for(let row=0;row<5;row++)for(let col=0;col<=row;col++)addBall(g,apex+row*s,(col-row/2)*s,'red',r);
+ cueStick=new THREE.Mesh(new THREE.CylinderGeometry(.0055,.014,.7,16),new THREE.MeshStandardMaterial({color:0xc89a5d,roughness:.28,metalness:.12}));g.add(cueStick);
+ aimLine=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineDashedMaterial({color:0xf4fff0,dashSize:.045,gapSize:.025,transparent:true,opacity:.95}));g.add(aimLine);
+ targetMarker=new THREE.Mesh(new THREE.RingGeometry(r*1.25,r*1.55,32),new THREE.MeshBasicMaterial({color:0xffe56b,side:THREE.DoubleSide}));targetMarker.rotation.x=-Math.PI/2;targetMarker.position.y=table.top+.008;targetMarker.visible=false;g.add(targetMarker);
+ updateCue();return g;
 }
 function updateCue(){if(!tableRoot||!cueBall||!cueBall.alive)return;let dx=Math.cos(angle),dz=Math.sin(angle),r=table.r,pull=table.L*.20+chargeAmount*.13-cueFollow;pull=Math.max(.025,pull);let nearest=null,nearestT=Infinity;for(const b of balls){if(!b.alive||b===cueBall)continue;let ox=b.x-cueBall.x,oz=b.z-cueBall.z,t=ox*dx+oz*dz,perp=Math.abs(ox*dz-oz*dx);if(t>0&&perp<(r+b.r)*1.05&&t<nearestT){nearest=b;nearestT=t}}let endT=nearest?Math.max(.03,nearestT-r*.8):Math.min(table.L*.75,1.1);aimLine.geometry.setFromPoints([new THREE.Vector3(cueBall.x,table.top+r*1.25,cueBall.z),new THREE.Vector3(cueBall.x+dx*endT,table.top+r*1.25,cueBall.z+dz*endT)]);aimLine.computeLineDistances();if(nearest){targetMarker.visible=true;targetMarker.position.set(nearest.x,table.top+.009,nearest.z)}else targetMarker.visible=false;let a=new THREE.Vector3(cueBall.x-dx*pull,table.top+.19,cueBall.z-dz*pull),b=new THREE.Vector3(cueBall.x-dx*.025,table.top+r*1.35,cueBall.z-dz*.025);let cueAxis=b.clone().sub(a);cueStick.position.copy(a).add(b).multiplyScalar(.5);cueStick.scale.set(1,cueAxis.length()/.7,1);cueStick.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),cueAxis.normalize())}
 function hud(){ $('#score').textContent='คะแนน '+score;$('#turn').textContent='ตา: '+turn;$('#reds').textContent='แดง '+reds}
